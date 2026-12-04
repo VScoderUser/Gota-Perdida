@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gota Perdida</title>
+    <link rel="stylesheet" href="./JuegoAgua.css">
+</head>
+<body>
+    <h1>Gota Perdida</h1>
+    <p>Usa las flechas del teclado para juntar 30 gotas y superar los tres niveles.</p>
+
+    <div class="marcador">
+        Gotas: <span id="puntos">0</span> / <span id="meta-gotas">10</span>
+        &nbsp;&nbsp; Vidas: <span id="vidas">3</span>
+        &nbsp;&nbsp; Nivel: <span id="nivel">1</span>
+    </div>
+
+    <div class="contenedor-juego">
+        <div class="zona-juego" id="zona-juego">
+            <img class="personaje" id="jugador" src="./aguaCaricaturaTransparente.png" alt="Gota aventurera">
+            <img class="gota" id="gota" src="./aguaTrasnsparente.png" alt="Gota para recolectar">
+
+            <img class="basura" id="basura1" src="./basuraTransparente.png" alt="Bolsa de basura">
+            <img class="basura" id="basura2" src="./basuraTransparente.png" alt="Bolsa de basura">
+            <img class="basura" id="botella1" src="./botellaTransparente.png" alt="Botella">
+            <img class="basura" id="botella2" src="./botellaTransparente.png" alt="Botella">
+
+            <div id="mensaje-final">
+                <div id="texto-final"></div>
+                <br>
+                <button onclick="reiniciarJuego()">Volver a jugar</button>
+            </div>
+        </div>
+
+        <aside class="dato-agua" aria-live="polite">
+            <div class="titulo-dato">Dato sobre el agua</div>
+            <p id="dato-texto">¡Recolecta una gota para descubrir un dato!</p>
+        </aside>
+    </div>
+
+    <div class="controles-tactiles" aria-label="Controles del juego">
+        <button type="button" class="control-arriba" data-dx="0" data-dy="-15" aria-label="Mover arriba">▲</button>
+        <button type="button" class="control-izquierda" data-dx="-15" data-dy="0" aria-label="Mover izquierda">◀</button>
+        <button type="button" class="control-abajo" data-dx="0" data-dy="15" aria-label="Mover abajo">▼</button>
+        <button type="button" class="control-derecha" data-dx="15" data-dy="0" aria-label="Mover derecha">▶</button>
+    </div>
+
+    <script>
+        // Busca elementos del HTML por su id.
+        const $ = id => document.getElementById(id);
+        const jugador = $("jugador");
+        const gota = $("gota");
+        const puntosTexto = $("puntos");
+        const vidasTexto = $("vidas");
+        const mensajeFinal = $("mensaje-final");
+        const textoFinal = $("texto-final");
+        const datoTexto = $("dato-texto");
+        const nivelTexto = $("nivel");
+        const metaGotasTexto = $("meta-gotas");
+
+        const datosDelAgua = [
+            "Una persona puede sobrevivir varios días sin comida, pero solo unos pocos sin agua.",
+            "El agua cubre aproximadamente el 71% de la superficie de la Tierra.",
+            "Casi toda el agua del planeta es salada; solo una pequeña parte es agua dulce.",
+            "Cerrar el grifo al cepillarte los dientes ayuda a ahorrar muchos litros.",
+            "El agua es necesaria para producir alimentos, ropa y muchos objetos diarios.",
+            "Reparar una gotera puede evitar el desperdicio de cientos de litros.",
+            "Tomar duchas más cortas ayuda a consumir menos agua.",
+            "Los humedales ayudan a limpiar el agua y proteger a muchas especies.",
+            "A diferencia de otros recursos, el agua puede regresar a la naturaleza mediante el ciclo del agua.",
+            "Regar las plantas de noche puede reducir la evaporación del agua."
+        ];
+
+        // Obstaculos: posicion x, posicion y, ancho y alto.
+        let obstaculos = [
+            [220, 340, 100, 70],
+            [530, 150, 110, 80],
+            [430, 360, 100, 65],
+            [90, 170, 100, 65]
+        ];
+
+        let xJugador = 25;
+        let yJugador = 390;
+        let puntos = 0;
+        let vidas = 3;
+        let nivel = 1;
+        let juegoTerminado = false;
+
+        // Comprueba si dos rectangulos se estan tocando.
+        function hayChoque(a, b) {
+            return a.x < b.x + b.ancho && a.x + a.ancho > b.x &&
+                   a.y < b.y + b.alto && a.y + a.alto > b.y;
+        }
+
+        function rectangulo(x, y, ancho, alto) {
+            return { x, y, ancho, alto };
+        }
+
+        function mostrarDatoDelAgua() {
+            const indice = Math.floor(Math.random() * datosDelAgua.length);
+            datoTexto.textContent = datosDelAgua[indice];
+        }
+
+        // Ubica la gota en un lugar que no este ocupado.
+        function moverGota() {
+            let xGota;
+            let yGota;
+            let ocupado;
+
+            do {
+                xGota = Math.floor(Math.random() * 740);
+                yGota = Math.floor(Math.random() * 430);
+                const gotaActual = rectangulo(xGota, yGota, 45, 50);
+                ocupado = [rectangulo(xJugador, yJugador, 65, 80),
+                    ...obstaculos.map(([x, y, ancho, alto]) => rectangulo(x, y, ancho, alto))]
+                    .some(rectangulo => hayChoque(gotaActual, rectangulo));
+            } while (ocupado);
+
+            gota.style.left = xGota + "px";
+            gota.style.top = yGota + "px";
+        }
+
+        function terminarJuego(mensaje) {
+            juegoTerminado = true;
+            textoFinal.textContent = mensaje;
+            mensajeFinal.style.display = "block";
+        }
+
+        // Revisa si el jugador encontro una gota o choco con un obstaculo.
+        function revisarChoques() {
+            const jugadorRectangulo = rectangulo(xJugador, yJugador, 65, 80);
+            const gotaRectangulo = rectangulo(
+                parseInt(gota.style.left),
+                parseInt(gota.style.top),
+                45,
+                50
+            );
+
+            if (hayChoque(jugadorRectangulo, gotaRectangulo)) {
+                puntos++;
+                puntosTexto.textContent = puntos;
+                mostrarDatoDelAgua();
+
+                if (puntos === 10 && nivel === 1) {
+                    nivel2();
+                    moverGota();
+                } else if (puntos === 20 && nivel === 2) {
+                    nivel3();
+                    moverGota();
+                } else if (puntos === 30) {
+                    terminarJuego("¡Ganaste! Completaste los tres niveles.");
+                } else {
+                    moverGota();
+                }
+            }
+
+            if (juegoTerminado) return;
+
+            const chocoConObstaculo = obstaculos.some(([x, y, ancho, alto]) =>
+                hayChoque(jugadorRectangulo, rectangulo(x, y, ancho, alto))
+            );
+
+            if (chocoConObstaculo) {
+                vidas--;
+                vidasTexto.textContent = vidas;
+                xJugador = 25;
+                yJugador = 390;
+                jugador.style.left = xJugador + "px";
+                jugador.style.top = yJugador + "px";
+
+                if (hayChoque(rectangulo(xJugador, yJugador, 65, 80), gotaRectangulo)) {
+                    moverGota();
+                }
+
+                if (vidas === 0) {
+                    terminarJuego("Perdiste. ¡Inténtalo otra vez!");
+                }
+            }
+        }
+
+        // Convierte las flechas o WASD en movimiento y mantiene al jugador dentro del area.
+        document.addEventListener("keydown", function(evento) {
+            if (juegoTerminado) return;
+
+            const movimientos = {
+                ArrowUp: [0, -15],
+                ArrowDown: [0, 15],
+                ArrowLeft: [-15, 0],
+                ArrowRight: [15, 0],
+                w: [0, -15],
+                s: [0, 15],
+                a: [-15, 0],
+                d: [15, 0]
+            };
+            const tecla = evento.key.length === 1 ? evento.key.toLowerCase() : evento.key;
+            if (!movimientos[tecla]) return;
+
+            evento.preventDefault();
+            const [dx, dy] = movimientos[tecla];
+            xJugador = Math.min(735, Math.max(0, xJugador + dx));
+            yJugador = Math.min(420, Math.max(0, yJugador + dy));
+
+            jugador.style.left = xJugador + "px";
+            jugador.style.top = yJugador + "px";
+            revisarChoques();
+        });
+
+        let intervaloMovimientoTactil = null;
+
+        function moverJugador(dx, dy) {
+            if (juegoTerminado) return;
+
+            xJugador = Math.min(735, Math.max(0, xJugador + dx));
+            yJugador = Math.min(420, Math.max(0, yJugador + dy));
+
+            jugador.style.left = xJugador + "px";
+            jugador.style.top = yJugador + "px";
+            revisarChoques();
+        }
+
+        document.querySelectorAll(".controles-tactiles button").forEach(boton => {
+            const iniciarMovimiento = evento => {
+                evento.preventDefault();
+                if (intervaloMovimientoTactil) return;
+
+                const dx = Number(boton.dataset.dx);
+                const dy = Number(boton.dataset.dy);
+                moverJugador(dx, dy);
+                intervaloMovimientoTactil = window.setInterval(() => moverJugador(dx, dy), 110);
+            };
+
+            const detenerMovimiento = () => {
+                if (intervaloMovimientoTactil) {
+                    window.clearInterval(intervaloMovimientoTactil);
+                    intervaloMovimientoTactil = null;
+                }
+            };
+
+            boton.addEventListener("pointerdown", iniciarMovimiento);
+            boton.addEventListener("pointerup", detenerMovimiento);
+            boton.addEventListener("pointercancel", detenerMovimiento);
+            boton.addEventListener("pointerleave", detenerMovimiento);
+        });
+
+        function reiniciarJuego() {
+            xJugador = 25;
+            yJugador = 390;
+            puntos = 0;
+            vidas = 3;
+            nivel = 1;
+            juegoTerminado = false;
+
+            jugador.style.left = xJugador + "px";
+            jugador.style.top = yJugador + "px";
+            puntosTexto.textContent = 0;
+            vidasTexto.textContent = 3;
+            nivelTexto.textContent = 1;
+            metaGotasTexto.textContent = 10;
+            mensajeFinal.style.display = "none";
+            datoTexto.textContent = "¡Recolecta una gota para descubrir un dato!";
+            obstaculos = [
+                [220, 340, 100, 70],
+                [530, 150, 110, 80],
+                [430, 360, 100, 65],
+                [90, 170, 100, 65]
+            ];
+            moverObstaculos([
+                ["basura1", 220, 340],
+                ["basura2", 530, 150],
+                ["botella1", 430, 360],
+                ["botella2", 90, 170]
+            ]);
+            moverGota();
+        }
+
+        function moverObstaculos(posiciones) {
+            posiciones.forEach(([id, x, y]) => {
+                const obstaculo = $(id);
+                obstaculo.style.left = x + "px";
+                obstaculo.style.top = y + "px";
+            });
+        }
+
+        function nivel2() {
+            nivel = 2;
+            nivelTexto.textContent = 2;
+            metaGotasTexto.textContent = 20;
+            obstaculos = [
+                [300, 200, 100, 70],
+                [600, 100, 110, 80],
+                [450, 380, 100, 65],
+                [120, 220, 100, 65]
+            ];
+            moverObstaculos([
+                ["basura1", 300, 200],
+                ["basura2", 600, 100],
+                ["botella1", 450, 380],
+                ["botella2", 120, 220]
+            ]);
+            datoTexto.textContent = "¡Nivel 2! Los obstáculos cambiaron de posición.";
+        }
+
+        function nivel3() {
+            nivel = 3;
+            nivelTexto.textContent = 3;
+            metaGotasTexto.textContent = 30;
+            obstaculos = [
+                [160, 300, 100, 70],
+                [350, 120, 110, 80],
+                [580, 330, 100, 65],
+                [520, 210, 100, 65]
+            ];
+            moverObstaculos([
+                ["basura1", 160, 300],
+                ["basura2", 350, 120],
+                ["botella1", 580, 330],
+                ["botella2", 520, 210]
+            ]);
+            datoTexto.textContent = "¡Nivel 3! Llegaste al último nivel.";
+        }
+
+        moverGota();
+    </script>
+</body>
+</html>
